@@ -1,4 +1,15 @@
+<p align="center">
+  <img src="./assets/image-captioning-banner.svg" alt="Image Captioning using Deep Learning" width="100%"/>
+</p>
+
 # Image Captioning using Deep Learning
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
+![Jupyter](https://img.shields.io/badge/Jupyter-F37626?style=flat-square&logo=jupyter&logoColor=white)
+![BLEU](https://img.shields.io/badge/BLEU-0.65-1baf7a?style=flat-square)
+![ROUGE](https://img.shields.io/badge/ROUGE-0.58-1baf7a?style=flat-square)
+![METEOR](https://img.shields.io/badge/METEOR-0.60-1baf7a?style=flat-square)
 
 ## Overview
 
@@ -18,9 +29,9 @@ This project implements an **Image Captioning system** using deep learning techn
 ## Features
 
 - End-to-end deep learning pipeline for image captioning using a Jupyter Notebook.
-- Pre-trained CNN models for feature extraction.
-- Caption generation using NLP techniques such as RNNs.
-- Evaluation metrics such as BLEU scores for assessing caption quality.
+- Pre-trained CNN (ResNet50) for feature extraction.
+- Caption generation via an LSTM decoder with an attention mechanism.
+- Evaluation with BLEU, ROUGE, and METEOR scores for caption quality.
 
 ## Dataset
 
@@ -30,10 +41,19 @@ For more information on the ROCO dataset, please visit: [ROCO Dataset](https://g
 
 ## Model Architecture
 
-The model consists of the following components:
+```mermaid
+graph LR
+    Img["Input Radiology Image<br/>(ROCO dataset)"] --> CNN["CNN Encoder<br/>ResNet50 (pretrained)<br/>feature extraction"]
+    CNN --> Attn["Attention Mechanism<br/>aligns image regions &#8596; words"]
+    Attn --> LSTM["LSTM Decoder<br/>generates caption token-by-token"]
+    LSTM --> Caption["Generated Caption"]
+    Caption --> Eval["Evaluation<br/>BLEU &#183; ROUGE &#183; METEOR"]
+```
 
-1. **Image Feature Extractor**: A convolutional neural network (CNN) pre-trained on a large dataset extracts features from images.
-2. **Caption Generator**: A recurrent neural network (RNN) or transformer-based model generates captions from the extracted features.
+The model consists of two main components:
+
+1. **Image Feature Extractor** — a **ResNet50** CNN, pre-trained on a large image dataset, extracts visual features from the input radiology image.
+2. **Caption Generator** — an **LSTM** decoder with an **attention mechanism** generates the caption word-by-word, attending to different regions of the image feature map at each step.
 
 ## Setup and Installation
 
@@ -41,38 +61,37 @@ To run this project locally, follow these steps:
 
 1. Clone the repository:
 
-   ```bash
-   git clone https://github.com/Ritik650/Image-Captioning-using-Deep-Learning.git
-   cd Image-Captioning-using-Deep-Learning
-   ```
+```bash
+git clone https://github.com/Ritik650/Image-Captioning-using-Deep-Learning.git
+cd Image-Captioning-using-Deep-Learning
+```
 
 2. Create a virtual environment (optional but recommended):
 
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows, use `venv\Scripts\activate`
-   ```
+```bash
+python -m venv venv
+source venv/bin/activate  # On Windows, use `venv\Scripts\activate`
+```
 
 3. Install Jupyter Notebook if it's not already installed:
 
-   ```bash
-   pip install notebook
-   ```
+```bash
+pip install notebook
+```
 
 4. Launch Jupyter Notebook:
 
-   ```bash
-   jupyter notebook
-   ```
+```bash
+jupyter notebook
+```
 
 5. Open the provided Jupyter Notebook (e.g., `Image_Captioning.ipynb`) in your browser.
-   
+
 6. Ensure the ROCO dataset is downloaded and preprocessed. Update the dataset path in the notebook if necessary.
 
 ## Usage
 
 1. Run the Jupyter Notebook step-by-step to:
-
    - Preprocess the dataset.
    - Train the model.
    - Evaluate the model.
@@ -82,14 +101,26 @@ To run this project locally, follow these steps:
 
 ## Results
 
-Include examples of:
+**Evaluation metrics** (ResNet50 + LSTM + Attention on the ROCO test set):
 
-- Input images from the ROCO dataset.
-- Generated captions.
-- Evaluation metrics (e.g., BLEU scores).
+| Metric | Score |
+|---|---|
+| BLEU | **0.65** |
+| ROUGE | **0.58** |
+| METEOR | **0.60** |
 
+<!--
+TODO(Ritik): Add 2-3 qualitative examples here — an input radiology image next to
+its generated caption vs. the ground-truth caption. Pull these directly from a
+notebook run so they're real outputs, not illustrative placeholders.
+
+Example format:
+
+| Input Image | Generated Caption | Ground Truth |
+|---|---|---|
+| ![example](path/to/image.png) | "..." | "..." |
+-->
 
 ## License
 
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
-
