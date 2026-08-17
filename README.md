@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/image-captioning-banner.svg" alt="Image Captioning using Deep Learning" width="100%"/>
+  <img src="./image-captioning-banner.svg" alt="Image Captioning using Deep Learning" width="100%"/>
 </p>
 
 # Image Captioning using Deep Learning
