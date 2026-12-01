@@ -1,0 +1,31 @@
+{
+  "config": {
+    "description": "Transformer decoder on frozen CLIP features, beam search (beam 3, length penalty 1.0).",
+    "feats": "data/features/clip-l14",
+    "runs": [
+      "runs/clip_l14"
+    ],
+    "decodes": [
+      [
+        3,
+        1.0
+      ]
+    ],
+    "n_best": 5,
+    "no_repeat": 3,
+    "rerank": false
+  },
+  "metrics": {
+    "BLEU-1": 0.19723877144726015,
+    "BLEU-2": 0.11187209162694646,
+    "BLEU-3": 0.06259380814429931,
+    "BLEU-4": 0.036789928945194866,
+    "ROUGE-L": 0.19777383120007344,
+    "CIDEr": 0.2136908682655785,
+    "METEOR": 0.08444309537249049,
+    "METEOR_nltk": 0.17031543488331458,
+    "avg_len_hyp": 15.574119373776908,
+    "avg_len_ref": 20.51687866927593,
+    "frac_retrieved": 0.0
+  }
+}

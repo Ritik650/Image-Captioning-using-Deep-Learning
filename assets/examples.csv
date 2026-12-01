@@ -1,0 +1,7 @@
+image_id,prediction,reference
+ROCO_45975,anteroposterior radiograph of the left shoulder shows a large osteolytic lesion in the proximal humerus,radiograph showing a standard anteroposterior view of the right shoulder with dislocation of the acromioclavicular joint and fracture of base of coracoid process
+ROCO_76708,magnetic resonance cholangiopancreatography shows a cystic lesion in the head of the pancreas arrow,mri showing polypoid lesion in the common hepatic duct
+ROCO_59072,axial imaging of t6-7 central calcified disc,axial ct scan at the level of the t-6 neural foramen demonstrating significant posteromedial compression
+ROCO_10801,fluoroscopic image of the contrast injection into the peritoneal cavity through the peritoneal catheter,post operative x-ray showing complete stone clearance with jj stent in place
+ROCO_09599,eus view of the eus-rfa probe eus endoscopic ultrasound rfa radiofrequency ablation,endoscopic ultrasound view of the eus-rfa probe inserted into the porcine pancreas
+ROCO_41039,postoperative lateral radiograph of the same patient taken 8 years after surgery sagittal alignment was well maintained,postoperative lateral radiograph taken 5 years after surgery thoracic kyphosis angle was reduced to 10 1

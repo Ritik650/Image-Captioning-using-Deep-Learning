@@ -1,0 +1,28 @@
+{
+  "config": {
+    "description": "Retrieval baseline: caption of the most similar training image under the CLIP + DINOv2 blended embedding.",
+    "feats": "data/features/fusedB",
+    "runs": [],
+    "decodes": [],
+    "n_best": 5,
+    "no_repeat": 3,
+    "k": 1,
+    "temp": 0.01,
+    "lam": 0.0,
+    "nn_cands": 1,
+    "self_w": 1.0
+  },
+  "metrics": {
+    "BLEU-1": 0.20746598055740206,
+    "BLEU-2": 0.1293575423250523,
+    "BLEU-3": 0.0921291549906601,
+    "BLEU-4": 0.07217786964083828,
+    "ROUGE-L": 0.18160499188032372,
+    "CIDEr": 0.43670952687321785,
+    "METEOR": 0.09079758273017312,
+    "METEOR_nltk": 0.17091170918455692,
+    "avg_len_hyp": 19.8834250764526,
+    "avg_len_ref": 20.089908256880733,
+    "frac_retrieved": 1.0
+  }
+}

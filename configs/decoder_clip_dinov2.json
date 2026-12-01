@@ -1,0 +1,5 @@
+{
+  "description": "Transformer decoder on CLIP + DINOv2 grid features (no retrieval), beam 3.",
+  "feats": "data/features/fusedB",
+  "runs": ["runs/cd_plain"], "decodes": [[3, 1.0]], "n_best": 5, "no_repeat": 3, "rerank": false
+}

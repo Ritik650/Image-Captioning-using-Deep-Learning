@@ -1,0 +1,31 @@
+{
+  "config": {
+    "description": "Transformer decoder on CLIP + DINOv2 grid features (no retrieval), beam 3.",
+    "feats": "data/features/fusedB",
+    "runs": [
+      "runs/cd_plain"
+    ],
+    "decodes": [
+      [
+        3,
+        1.0
+      ]
+    ],
+    "n_best": 5,
+    "no_repeat": 3,
+    "rerank": false
+  },
+  "metrics": {
+    "BLEU-1": 0.1961731359871508,
+    "BLEU-2": 0.11222998810059835,
+    "BLEU-3": 0.06343475390820515,
+    "BLEU-4": 0.03701071543810251,
+    "ROUGE-L": 0.2000315646499303,
+    "CIDEr": 0.229685250301465,
+    "METEOR": 0.087181810389652,
+    "METEOR_nltk": 0.17380438757252625,
+    "avg_len_hyp": 15.251956947162427,
+    "avg_len_ref": 20.51687866927593,
+    "frac_retrieved": 0.0
+  }
+}

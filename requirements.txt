@@ -1,0 +1,13 @@
+# Runtime dependencies of the Streamlit app (streamlit_app.py) and src/predict.py.
+# CPU-only PyTorch keeps the deployment small; for training see requirements-train.txt.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.7.1+cpu
+transformers==4.45.0
+huggingface_hub>=0.24,<1.0
+safetensors>=0.4
+lightgbm==4.6.0
+scikit-learn==1.6.1
+numpy>=1.26,<2.3
+pandas>=2.1
+pillow>=10
+streamlit==1.67.0

@@ -1,0 +1,7 @@
+{
+  "description": "Both decoders x 3 beam settings, pooled n-best, nearest-neighbour consensus reranking (generated candidates only).",
+  "feats": "data/features/clip-l14",
+  "runs": ["runs/clip_l14_ret4", "runs/clip_l14"], "decodes": [[3, 1.0], [5, 1.0], [5, 0.5]],
+  "n_best": 5, "no_repeat": 3,
+  "k": 100, "temp": 0.01, "lam": 0.0, "nn_cands": 0, "self_w": 0.0
+}
