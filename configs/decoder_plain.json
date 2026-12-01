@@ -1,0 +1,5 @@
+{
+  "description": "Transformer decoder on frozen CLIP features, beam search (beam 3, length penalty 1.0).",
+  "feats": "data/features/clip-l14",
+  "runs": ["runs/clip_l14"], "decodes": [[3, 1.0]], "n_best": 5, "no_repeat": 3, "rerank": false
+}

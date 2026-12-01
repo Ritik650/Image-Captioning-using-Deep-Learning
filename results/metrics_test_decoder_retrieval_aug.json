@@ -1,0 +1,31 @@
+{
+  "config": {
+    "description": "Retrieval-augmented decoder (captions of the 4 nearest training images as extra input), beam 3.",
+    "feats": "data/features/clip-l14",
+    "runs": [
+      "runs/clip_l14_ret4"
+    ],
+    "decodes": [
+      [
+        3,
+        1.0
+      ]
+    ],
+    "n_best": 5,
+    "no_repeat": 3,
+    "rerank": false
+  },
+  "metrics": {
+    "BLEU-1": 0.1878971325660918,
+    "BLEU-2": 0.10701310315937562,
+    "BLEU-3": 0.059684715916910054,
+    "BLEU-4": 0.034630560055701844,
+    "ROUGE-L": 0.19695737309215172,
+    "CIDEr": 0.2222808404891737,
+    "METEOR": 0.08348323802329641,
+    "METEOR_nltk": 0.1698977641317163,
+    "avg_len_hyp": 14.734833659491194,
+    "avg_len_ref": 20.51687866927593,
+    "frac_retrieved": 0.0
+  }
+}

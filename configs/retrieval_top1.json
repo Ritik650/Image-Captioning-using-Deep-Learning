@@ -1,0 +1,6 @@
+{
+  "description": "Retrieval baseline: caption of the most similar training image (CLIP cosine).",
+  "feats": "data/features/clip-l14",
+  "runs": [], "decodes": [], "n_best": 5, "no_repeat": 3,
+  "k": 1, "temp": 0.01, "lam": 0.0, "nn_cands": 1, "self_w": 1.0
+}

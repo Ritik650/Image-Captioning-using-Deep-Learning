@@ -1,0 +1,84 @@
+{
+  "config": {
+    "description": "Final system: pooled n-best lists of four decoders + captions of the most similar training images, chosen by a learned reranker (src/ltr.py). Trained on the validation split only.",
+    "cache": "runs/ltr",
+    "runs": [
+      "runs/cd_ret4",
+      "runs/cd_plain",
+      "runs/clip_l14_ret4",
+      "runs/clip_l14"
+    ],
+    "decodes": [
+      [
+        3,
+        1.0
+      ],
+      [
+        5,
+        1.0
+      ],
+      [
+        5,
+        0.5
+      ]
+    ],
+    "n_best": 5,
+    "no_repeat": 3,
+    "k": 100,
+    "n_ret_cands": 8,
+    "encoders": {
+      "clip": {
+        "dir": "data/features/clip-l14",
+        "emb": "emb",
+        "temps": [
+          0.005,
+          0.01,
+          0.02,
+          0.05
+        ]
+      },
+      "fused": {
+        "dir": "data/features/fusedB",
+        "emb": "emb",
+        "temps": [
+          0.005,
+          0.01,
+          0.02,
+          0.05
+        ]
+      }
+    },
+    "target": {
+      "rouge": 2.0,
+      "bleu": 4.0
+    },
+    "lgb": {
+      "params": {
+        "objective": "regression",
+        "learning_rate": 0.03,
+        "num_leaves": 63,
+        "min_data_in_leaf": 200,
+        "feature_fraction": 0.8,
+        "bagging_fraction": 0.8,
+        "bagging_freq": 1,
+        "lambda_l2": 1.0,
+        "num_threads": 8,
+        "seed": 0
+      },
+      "rounds": 600
+    }
+  },
+  "note": "out-of-fold (5-fold, grouped by image) predictions on the validation split",
+  "metrics": {
+    "BLEU-1": 0.2374864204621864,
+    "BLEU-2": 0.15499101802348358,
+    "BLEU-3": 0.10848097415364116,
+    "BLEU-4": 0.08236228323920855,
+    "ROUGE-L": 0.23603166886626348,
+    "CIDEr": 0.5138707448832779,
+    "METEOR": 0.11043246914944048,
+    "avg_len_hyp": 15.87914373088685,
+    "avg_len_ref": 20.089908256880733,
+    "frac_retrieved": 0.3316207951070337
+  }
+}

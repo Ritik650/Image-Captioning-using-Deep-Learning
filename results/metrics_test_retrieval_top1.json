@@ -1,0 +1,28 @@
+{
+  "config": {
+    "description": "Retrieval baseline: caption of the most similar training image (CLIP cosine).",
+    "feats": "data/features/clip-l14",
+    "runs": [],
+    "decodes": [],
+    "n_best": 5,
+    "no_repeat": 3,
+    "k": 1,
+    "temp": 0.01,
+    "lam": 0.0,
+    "nn_cands": 1,
+    "self_w": 1.0
+  },
+  "metrics": {
+    "BLEU-1": 0.18921623017470726,
+    "BLEU-2": 0.11244854167006568,
+    "BLEU-3": 0.07738605616849935,
+    "BLEU-4": 0.05937372605017063,
+    "ROUGE-L": 0.16404607532697812,
+    "CIDEr": 0.3359928729713287,
+    "METEOR": 0.08130534416662409,
+    "METEOR_nltk": 0.15086011390594423,
+    "avg_len_hyp": 19.84613502935421,
+    "avg_len_ref": 20.51687866927593,
+    "frac_retrieved": 1.0
+  }
+}

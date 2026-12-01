@@ -1,0 +1,43 @@
+# Theme derived from the Stitch "Clinical Precision" design system (deep teal on slate, Inter).
+# Light and dark variants are both defined, so the appearance toggle stays available.
+
+[theme]
+showWidgetBorder = true
+baseRadius = "8px"
+buttonRadius = "8px"
+font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+baseFontSize = 15
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+metricValueFontWeight = 600
+
+[theme.light]
+primaryColor = "#0F766E"
+linkColor = "#0F766E"
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#F1F5F9"
+textColor = "#0F172A"
+borderColor = "#E2E8F0"
+codeBackgroundColor = "#F1F5F9"
+grayColor = "#64748B"
+greenColor = "#059669"
+orangeColor = "#D97706"
+redColor = "#E11D48"
+blueColor = "#0F766E"
+
+[theme.dark]
+primaryColor = "#2DD4BF"
+linkColor = "#5EEAD4"
+backgroundColor = "#0B1220"
+secondaryBackgroundColor = "#111A2E"
+textColor = "#E2E8F0"
+borderColor = "#1E293B"
+codeBackgroundColor = "#111A2E"
+grayColor = "#94A3B8"
+greenColor = "#34D399"
+orangeColor = "#FBBF24"
+redColor = "#FB7185"
+blueColor = "#2DD4BF"
+
+[server]
+maxUploadSize = 20

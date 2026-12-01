@@ -29,7 +29,7 @@
   </g>
 
   <text x="235" y="80" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="30" font-weight="700" fill="#f8fafc">Image Captioning using Deep Learning</text>
-  <text x="237" y="112" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="16" fill="#c4b5fd">ResNet50 + LSTM + Attention on the ROCO radiology dataset</text>
-  <text x="237" y="140" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#a5f3fc">BLEU 0.65 &#183; ROUGE 0.58 &#183; METEOR 0.60</text>
-  <text x="237" y="168" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#64748b">Computer Vision &#215; NLP &#183; Jupyter Notebook</text>
+  <text x="237" y="112" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="16" fill="#c4b5fd">CLIP + DINOv2 &#183; retrieval-augmented Transformers &#183; learned reranker &#183; ROCO</text>
+  <text x="237" y="140" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#a5f3fc">Test: BLEU-4 0.078 &#183; METEOR 0.106 &#183; ROUGE-L 0.232 &#183; CIDEr 0.488</text>
+  <text x="237" y="168" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#64748b">Computer Vision &#215; NLP &#183; PyTorch &#183; Streamlit app</text>
 </svg>

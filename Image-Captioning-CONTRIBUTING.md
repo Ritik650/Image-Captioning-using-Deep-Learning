@@ -19,7 +19,7 @@ You'll need the ROCO dataset downloaded locally — see the [Dataset](README.md#
 ## Before opening a PR
 
 - Run the notebook end-to-end (Preprocessing → Training → Evaluation → Caption generation) and confirm it executes without errors on a clean environment.
-- If your change affects reported metrics (BLEU/ROUGE/METEOR), include the before/after numbers in your PR description and update the [Results](README.md#results) table in the same PR.
+- If your change affects reported metrics (BLEU/METEOR/ROUGE-L/CIDEr), include the before/after numbers in your PR description and update the [Results](README.md#results) table in the same PR.
 - Clear notebook output cells before committing unless the output itself is the point of the change (e.g., updating the qualitative examples in Results) — keeps diffs reviewable.
 
 ## Ideas for contributions

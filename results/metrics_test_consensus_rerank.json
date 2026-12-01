@@ -1,0 +1,44 @@
+{
+  "config": {
+    "description": "Final system: both decoders x 3 beam settings + captions of the 3 nearest training images as candidates, chosen by nearest-neighbour consensus (self-agreement weight 0.35). All values selected on the validation split.",
+    "feats": "data/features/clip-l14",
+    "runs": [
+      "runs/clip_l14_ret4",
+      "runs/clip_l14"
+    ],
+    "decodes": [
+      [
+        3,
+        1.0
+      ],
+      [
+        5,
+        1.0
+      ],
+      [
+        5,
+        0.5
+      ]
+    ],
+    "n_best": 5,
+    "no_repeat": 3,
+    "k": 100,
+    "temp": 0.01,
+    "lam": 0.0,
+    "nn_cands": 3,
+    "self_w": 0.35
+  },
+  "metrics": {
+    "BLEU-1": 0.21073734171828787,
+    "BLEU-2": 0.12936367636473411,
+    "BLEU-3": 0.0874092617566177,
+    "BLEU-4": 0.06504442844688872,
+    "ROUGE-L": 0.1935737070564632,
+    "CIDEr": 0.37270300214239044,
+    "METEOR": 0.0918504125765163,
+    "METEOR_nltk": 0.17632338243999995,
+    "avg_len_hyp": 18.470890410958905,
+    "avg_len_ref": 20.51687866927593,
+    "frac_retrieved": 0.6084882583170255
+  }
+}

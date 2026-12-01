@@ -1,0 +1,56 @@
+[
+ {
+  "file": "chest_radiograph.jpg",
+  "label": "Chest radiograph",
+  "kind": "radiology",
+  "source": "ROCO test split (ROCO_14864); PubMed Central Open Access figure"
+ },
+ {
+  "file": "abdominal_ct.jpg",
+  "label": "Abdominal CT",
+  "kind": "radiology",
+  "source": "ROCO test split (ROCO_31299); PubMed Central Open Access figure"
+ },
+ {
+  "file": "brain_mri.jpg",
+  "label": "Brain MRI",
+  "kind": "radiology",
+  "source": "ROCO test split (ROCO_15930); PubMed Central Open Access figure"
+ },
+ {
+  "file": "hip_ultrasound.jpg",
+  "label": "Hip ultrasound",
+  "kind": "radiology",
+  "source": "ROCO test split (ROCO_45077); PubMed Central Open Access figure"
+ },
+ {
+  "file": "coronary_angiogram.jpg",
+  "label": "Coronary angiogram",
+  "kind": "radiology",
+  "source": "ROCO test split (ROCO_57462); PubMed Central Open Access figure"
+ },
+ {
+  "file": "dental_panoramic.jpg",
+  "label": "Dental panoramic",
+  "kind": "radiology",
+  "source": "ROCO test split (ROCO_56180); PubMed Central Open Access figure"
+ },
+ {
+  "file": "cats.jpg",
+  "label": "Photo: cats",
+  "kind": "photo",
+  "source": "COCO val2017 image 39769 (Flickr, see COCO licence annotations)"
+ },
+ {
+  "file": "surfer.jpg",
+  "label": "Photo: surfer",
+  "kind": "photo",
+  "source": "COCO val2017 image 1490 (Flickr, see COCO licence annotations)"
+ },
+ {
+  "file": "street.jpg",
+  "label": "Photo: street sign",
+  "kind": "photo",
+  "source": "COCO val2017 image 724 (Flickr, see COCO licence annotations)"
+ }
+]

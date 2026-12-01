@@ -1,0 +1,16 @@
+# Training / evaluation. Install the CUDA build of PyTorch matching your GPU from https://pytorch.org first.
+torch>=2.1
+transformers==4.45.0
+huggingface_hub>=0.24,<1.0
+safetensors>=0.4
+numpy
+pandas
+pillow
+pyarrow
+scikit-learn==1.6.1
+lightgbm==4.6.0
+nltk
+# BLEU / METEOR (needs Java 8+) / ROUGE-L / CIDEr
+pycocoevalcap
+matplotlib
+streamlit==1.67.0

@@ -1,0 +1,5 @@
+{
+  "description": "Retrieval-augmented decoder (captions of the 4 nearest training images as extra input), beam 3.",
+  "feats": "data/features/clip-l14",
+  "runs": ["runs/clip_l14_ret4"], "decodes": [[3, 1.0]], "n_best": 5, "no_repeat": 3, "rerank": false
+}
