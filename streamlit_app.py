@@ -79,6 +79,8 @@ def use_example():
 head_l, head_r = st.columns([3, 2], vertical_alignment="bottom")
 with head_l:
     st.title("Image captioning studio", icon=":material/radiology:")
+    st.badge("Work in progress", icon=":material/construction:", color="orange",
+             help="The system is evaluated and working, and still being improved.")
     st.caption("CLIP ViT-L/14 + DINOv2 features, retrieval-augmented Transformer decoders and a learned reranker, "
                "trained on ROCO radiology. Everyday photos are captioned by BLIP-large.")
 with head_r:

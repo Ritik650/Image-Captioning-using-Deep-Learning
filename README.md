@@ -4,6 +4,8 @@
 
 # Image Captioning using Deep Learning
 
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://roco-captioner.streamlit.app/)
+![Status: work in progress](https://img.shields.io/badge/status-work%20in%20progress-orange?style=flat-square)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)
@@ -12,6 +14,10 @@
 ![METEOR](https://img.shields.io/badge/METEOR-0.106-1baf7a?style=flat-square)
 ![ROUGE-L](https://img.shields.io/badge/ROUGE--L-0.232-1baf7a?style=flat-square)
 ![CIDEr](https://img.shields.io/badge/CIDEr-0.488-1baf7a?style=flat-square)
+
+**Live demo: [roco-captioner.streamlit.app](https://roco-captioner.streamlit.app/)**. Upload a radiology image or an everyday photo and get a caption.
+
+> **Status: work in progress.** The system below is working and evaluated, and I am still improving it. See the [Roadmap](#roadmap).
 
 ## Overview
 
@@ -32,6 +38,7 @@ Every number below comes from running the code in `src/` on the official ROCO te
 - [Reproducing the results](#reproducing-the-results)
 - [Repository layout](#repository-layout)
 - [Limitations](#limitations)
+- [Roadmap](#roadmap)
 - [License](#license)
 
 ## Results
@@ -61,7 +68,7 @@ Each row has a config in [`configs/`](configs), and its metrics are in [`results
 - **Toolkit:** scores come from the standard COCO caption toolkit ([`pycocoevalcap`](https://github.com/salaniz/pycocoevalcap)): corpus BLEU-1 to BLEU-4, METEOR 1.5 (Java), ROUGE-L and CIDEr-D.
 - **NLTK METEOR:** the original notebooks used NLTK's METEOR implementation, which gives higher values. For the final system it is 0.209 on test.
 
-**Why the numbers are low.** ROCO captions are long (20 words on average), highly specific ("…in a 45-year-old man after the second cycle of chemotherapy") and have a single reference each. Absolute n-gram scores are therefore much lower than on everyday-photo benchmarks with five references per image. The useful comparison is between rows of the table.
+**Why the numbers are low.** ROCO captions are long (20 words on average), highly specific ("…in a 45-year-old man after the second cycle of chemotherapy") and have a single reference each. Absolute n-gram scores are therefore much lower than on everyday-photo benchmarks with five references per image. Scores are not percentages of a perfect 1.0. Even an oracle that sees the reference and picks the best of the ~48 candidates for every validation image only reaches BLEU-4 0.148 and ROUGE-L 0.358. The useful comparison is between rows of the table.
 
 **Why retrieval helps so much.** ROCO is split at the level of individual figures, so sibling sub-figures from the same article can end up in train and test with identical or near-identical captions. 2.2% of validation captions occur verbatim in the training set. An image encoder that recognizes "same patient, same scan" finds more of these siblings: blending CLIP with the self-supervised DINOv2 lifts the retrieval baseline from CIDEr 0.336 to 0.410. The final system only ever uses training images and training captions. On test it outputs a retrieved training caption for 33% of images and a generated caption for the rest. The reranker learns when a neighbour is close enough to copy.
 
@@ -109,7 +116,7 @@ graph LR
 
 ## Streamlit app
 
-[`streamlit_app.py`](streamlit_app.py) captions uploaded images or built-in examples. For each image it shows:
+Try it at **[roco-captioner.streamlit.app](https://roco-captioner.streamlit.app/)**. [`streamlit_app.py`](streamlit_app.py) captions uploaded images or built-in examples. For each image it shows:
 - the detected image type, radiology or general photo, which you can override;
 - the chosen caption and whether it was generated or copied from a similar training case;
 - the other candidates with their reranker scores;
@@ -230,6 +237,19 @@ The other rows of the results table can be reproduced with `python src/evaluate.
 - The image encoders are frozen and general-domain. Fine-tuning them, or using a domain encoder that was verifiably not trained on ROCO's test images, would likely help but needs more GPU memory.
 - A large part of the CIDEr score comes from retrieving the captions of near-duplicate sibling figures in the training set, which reflects how ROCO is split. Expect lower scores on images from sources unrelated to PubMed Central.
 - Captions of radiology images not drawn from the literature, such as a scan from a hospital PACS, will read like figure captions from papers, because that is all the model has seen.
+
+## Roadmap
+
+This project is still under active development. Planned next steps, roughly in order of expected benefit:
+
+- [ ] **Fine-tune the image encoders on ROCO** with a free 16 GB cloud GPU (Kaggle or Colab). Contrastive fine-tuning of CLIP on the training image/caption pairs should give better retrieval, better decoder inputs, and an image-caption matching score for the reranker. The estimated gain is 5–15% relative, for example CIDEr from 0.49 to 0.51–0.56.
+- [ ] **A caption decoder initialised from a biomedical language model**, for more fluent and more specific medical wording.
+- [ ] **Faster CPU inference** for the app: share beam searches across length penalties and batch the decoders, so that *Best* mode runs closer to *Fast* mode's speed.
+- [ ] **Evaluation on radiology images from outside PubMed Central**, to measure how well the system transfers beyond ROCO.
+- [x] Learned reranker over decoders and retrieved captions; CLIP + DINOv2 retrieval.
+- [x] Streamlit app with automatic routing between the radiology system and a general-photo captioner.
+
+Every change is measured on the validation split first, and the test split is scored once per final system.
 
 ## License
 
