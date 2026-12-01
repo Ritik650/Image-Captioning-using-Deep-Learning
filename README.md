@@ -138,7 +138,7 @@ The same bundle powers the command line: `python src/predict.py image.jpg [--mod
 
 1. Upload the bundle to a Hugging Face model repository, for example `hf upload <user>/roco-captioner bundle . --repo-type model`. The exporter writes a model card for it.
 2. Push this repository to GitHub, then create an app at [share.streamlit.io](https://share.streamlit.io) with `streamlit_app.py` as the entry point and Python 3.12.
-3. In the app's *Secrets*, set `CAPTIONER_BUNDLE_REPO = "<user>/roco-captioner"`. On first start the app downloads the bundle, about 2.5 GB, which takes a minute or two.
+3. In the app's *Secrets*, set `CAPTIONER_BUNDLE_REPO = "<user>/roco-captioner"`. If that repository is private, also add `HF_TOKEN = "<a read token from huggingface.co/settings/tokens>"`. On first start the app downloads the bundle, about 2.5 GB, which takes a minute or two. `packages.txt` installs the OpenMP runtime that LightGBM needs on Linux.
 
 Community Cloud apps get roughly 2.7 GB of memory at most. The fast radiology path plus BLIP fits within that. Heavy use of *Best* mode together with general photos can exceed it; in that case set `CAPTIONER_LOW_MEMORY=1`, which stores the decoders in fp16 and is about 40% slower.
 
@@ -210,7 +210,7 @@ The other rows of the results table can be reproduced with `python src/evaluate.
 
 | Path | Contents |
 |---|---|
-| `streamlit_app.py`, `.streamlit/config.toml`, `app/examples/` | Streamlit app, its theme and example images |
+| `streamlit_app.py`, `.streamlit/config.toml`, `app/examples/`, `packages.txt` | Streamlit app, its theme, example images, system package for deployment |
 | `src/prepare_data.py` | Downloads ROCO radiology, resizes images, writes `data/roco/{train,validation,test}.csv` |
 | `src/extract_features.py`, `src/grid_mean_embedding.py`, `src/fuse_embeddings.py`, `src/build_neighbors.py` | Frozen CLIP / DINOv2 features, retrieval embeddings and nearest-neighbour lists |
 | `src/model.py`, `src/train.py` | Retrieval-augmented Transformer captioner with KV-cached beam search; cross-entropy training |
