@@ -83,6 +83,7 @@ shutil.copytree(prev / "clip-l14-roco", REPO / "data/models/clip-l14-roco", dirs
 for r in ["cdft_ret4", "cdft_plain"]:
     shutil.copytree(prev / "runs" / r, REPO / "runs" / r, dirs_exist_ok=True)
 fusion = json.loads((prev / "fusedFT_fusion.json").read_text())
+fusion = fusion["parts"] if isinstance(fusion, dict) else fusion  # src/tune_fusion.py writes {"parts": [...], ...}
 
 run("python src/prepare_data.py --workers 4", "prepare_data.log")
 
