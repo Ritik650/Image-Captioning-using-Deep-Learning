@@ -6,9 +6,12 @@ Used by predict.py and the Streamlit app:
     cap = Captioner("bundle")                 # radiology system + router (+ BLIP for other photos)
     result = cap.caption(PIL.Image.open(...))
 
-Radiology images go through exactly the evaluated system: frozen CLIP ViT-L/14 + DINOv2 features ->
+Radiology images go through exactly the evaluated system: CLIP ViT-L/14 + DINOv2 features (and, in
+bundles built from configs/ltr_ft_itm.json, a CLIP fine-tuned on ROCO that shares the original's frozen
+bottom layers) ->
 nearest TRAINING images -> beam search with every decoder in the bundle -> candidates (n-best lists +
-retrieved training captions) -> learned reranker. Everything else (photos, drawings, ...) is captioned
+retrieved training captions) -> learned reranker (optionally with fine-tuned-CLIP image-caption
+matching features). Everything else (photos, drawings, ...) is captioned
 by a general-domain model (BLIP-large, pretrained on COCO by Salesforce), because the ROCO decoders
 only know radiology vocabulary. A CLIP-based router decides which path an image takes.
 """
@@ -24,7 +27,7 @@ import torch.nn.functional as F
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from common import Vocab  # noqa: E402
+from common import Vocab, amp_dtype  # noqa: E402
 from extract_features import NORM, pad_square  # noqa: E402
 from ltr import candidate_frame, score_captions  # noqa: E402
 from model import CaptionModel  # noqa: E402
@@ -86,6 +89,34 @@ def _fp16_storage(model):
     return model
 
 
+class _ClipTop(torch.nn.Module):
+    """Upper layers of a CLIP vision tower fine-tuned on ROCO (src/finetune_clip.py).
+
+    The fine-tuning froze the embeddings and the first `start` encoder layers, so those are bit-identical
+    to the original CLIP: the fine-tuned tower is evaluated by running only its own upper layers on the
+    original tower's hidden state after layer `start`. Same features as the full fine-tuned model, about
+    half the memory and compute.
+    """
+
+    def __init__(self, vision_config, start, projection_dim):
+        super().__init__()
+        from transformers.models.clip.modeling_clip import CLIPEncoderLayer
+
+        self.start = start
+        self.layers = torch.nn.ModuleList(CLIPEncoderLayer(vision_config)
+                                          for _ in range(start, vision_config.num_hidden_layers))
+        self.post_layernorm = torch.nn.LayerNorm(vision_config.hidden_size, eps=vision_config.layer_norm_eps)
+        self.visual_projection = torch.nn.Linear(vision_config.hidden_size, projection_dim, bias=False)
+
+    def forward(self, h):
+        outs = []
+        for layer in self.layers:
+            h = layer(h, None, None)[0]
+            outs.append(h)
+        pooled = self.post_layernorm(outs[-1][:, 0])
+        return outs, self.visual_projection(pooled)
+
+
 class Captioner:
     def __init__(self, bundle, device=None, int8=None, load_general=False, encoder_dtype=None, low_memory=False):
         """int8: components to quantise to int8 on CPU, a subset of {"encoders", "decoders", "blip"}.
@@ -121,6 +152,20 @@ class Captioner:
                 self.clip, self.dino = _fp16_storage(self.clip), _fp16_storage(self.dino)
         self.clip.to(self.device)
         self.dino.to(self.device)
+
+        # optional: CLIP fine-tuned on ROCO, stored as its upper layers only (export_bundle.py)
+        self.clipft = None
+        ft = cfg.get("clipft")
+        if ft:
+            from safetensors.torch import load_file
+
+            top = _ClipTop(self.clip.config, ft["start"], ft["projection_dim"])
+            top.load_state_dict(load_file(str(self.dir / ft["vision_top"])))
+            top = top.to(dt).eval()
+            if self.device.type == "cpu":
+                top = _quantize(top) if q else (_fp16_storage(top) if cpu_mode == "fp16-storage" else top)
+            self.clipft = top.to(self.device)
+        self._text = None  # fine-tuned CLIP text tower (image-caption matching features), loaded on first use
 
         self.captions = json.loads((self.dir / "train_captions.json").read_text(encoding="utf-8"))
         self.captions_raw = json.loads((self.dir / "train_captions_raw.json").read_text(encoding="utf-8"))
@@ -188,6 +233,47 @@ class Captioner:
         local = self.dir / "models" / key
         return str(local) if local.exists() else self.cfg["models"][key]["id"]
 
+    def text_tower(self):
+        """(tokenizer, fine-tuned CLIP text model) used for the image-caption matching features."""
+        if self._text is None:
+            from transformers import CLIPTextModelWithProjection, CLIPTokenizerFast
+
+            path = self.dir / self.cfg["clipft"]["text"]
+            tok = CLIPTokenizerFast.from_pretrained(str(path))
+            cuda = self.device.type == "cuda"
+            m = CLIPTextModelWithProjection.from_pretrained(str(path), torch_dtype=torch.float16).eval()
+            if not cuda:
+                m = _fp16_storage(m)
+            self._text = (tok, m.to(self.device))
+        return self._text
+
+    @torch.no_grad()
+    def itm_features(self, df, enc, bs=128):
+        """Fine-tuned-CLIP cosine between each candidate caption and its image, as in src/itm_feature.py."""
+        import pandas as pd
+
+        tok, m = self.text_tower()
+        uniq, inv = np.unique(df["cand"].to_numpy(), return_inverse=True)
+        texts = [c if c else "empty" for c in uniq.tolist()]
+        embs = []
+        for i in range(0, len(texts), bs):
+            t = tok(texts[i:i + bs], padding=True, truncation=True, max_length=77, return_tensors="pt").to(self.device)
+            amp = torch.autocast("cuda", dtype=torch.float16) if self.device.type == "cuda" else contextlib.nullcontext()
+            with amp:
+                e = m(**t).text_embeds
+            embs.append(F.normalize(e.float(), dim=-1).cpu())
+        txt = torch.cat(embs).numpy()
+        # offline the image embeddings were stored in fp16
+        img = enc[self.cfg["clipft"]["image_emb"]].half().float().numpy()
+        q = df["q"].to_numpy()
+        s = np.einsum("nd,nd->n", img[q], txt[inv])
+        g = pd.Series(s).groupby(q)
+        df["itm"] = s
+        df["itm_gap"] = s - g.transform("max").to_numpy()
+        df["itm_z"] = (s - g.transform("mean").to_numpy()) / (g.transform("std").fillna(0).to_numpy() + 1e-6)
+        df["itm_rank"] = g.rank(ascending=False, method="min").to_numpy()
+        return df
+
     def load_general(self):
         if self.blip is None:
             from transformers import BlipForConditionalGeneration, BlipProcessor
@@ -206,22 +292,30 @@ class Captioner:
 
     @torch.no_grad()
     def encode(self, images):
-        """CLIP / DINOv2 grid tokens and retrieval embeddings for a list of PIL images."""
+        """Grid tokens and retrieval embeddings (CLIP, DINOv2 and, if present, fine-tuned CLIP) for PIL images."""
         g = self.cfg["grid"]
         out = {}
-        for arch, enc in (("clip", self.clip), ("dinov2", self.dino)):
-            dt = (enc.vision_model.embeddings.patch_embedding if arch == "clip" else enc.embeddings.patch_embeddings.projection).weight.dtype
-            x = torch.stack([_to_tensor(im, arch) for im in images]).to(self.device, dt)
-            o = enc(pixel_values=x, output_hidden_states=True)
-            h = o.hidden_states[-2] if arch == "clip" else o.last_hidden_state
+
+        def add(name, h, e):
             cls, patches = h[:, :1].float(), h[:, 1:].float()
             side, D = int(patches.shape[1] ** 0.5), h.shape[-1]
             p = F.adaptive_avg_pool2d(patches.transpose(1, 2).reshape(-1, D, side, side), g).flatten(2).transpose(1, 2)
             # features were stored in fp16, so round the same way
-            out[f"{arch}_grid"] = torch.cat([cls, p], 1).half().float().cpu()
-            e = o.image_embeds if arch == "clip" else o.pooler_output
-            out[f"{arch}_emb"] = F.normalize(e.float(), dim=-1).cpu()
-            out[f"{arch}_embp"] = F.normalize(patches.mean(1), dim=-1).cpu()
+            out[f"{name}_grid"] = torch.cat([cls, p], 1).half().float().cpu()
+            out[f"{name}_emb"] = F.normalize(e.float(), dim=-1).cpu()
+            out[f"{name}_embp"] = F.normalize(patches.mean(1), dim=-1).cpu()
+
+        for arch, enc in (("clip", self.clip), ("dinov2", self.dino)):
+            dt = (enc.vision_model.embeddings.patch_embedding if arch == "clip" else enc.embeddings.patch_embeddings.projection).weight.dtype
+            x = torch.stack([_to_tensor(im, arch) for im in images]).to(self.device, dt)
+            o = enc(pixel_values=x, output_hidden_states=True)
+            if arch == "clip":
+                add("clip", o.hidden_states[-2], o.image_embeds)
+                if self.clipft is not None:
+                    hs, e = self.clipft(o.hidden_states[self.clipft.start])
+                    add("clipft", hs[-2], e)
+            else:
+                add("dinov2", o.last_hidden_state, o.pooler_output)
         return out
 
     def knn(self, enc, k):
@@ -251,7 +345,7 @@ class Captioner:
     def caption_radiology(self, enc, nn, variant="best"):
         cfg = self.cfg
         var = cfg["variants"][variant]
-        grids = {a: enc[f"{a}_grid"] for a in ("clip", "dinov2")}
+        grids = {k[: -len("_grid")]: v for k, v in enc.items() if k.endswith("_grid")}
         lists, scorers = [], []
         for m, vocab, d, ctx in (self.decoder(i) for i in var["decoders"]):
             grid = torch.cat([grids[a] for a in d["feats"]], -1)
@@ -260,7 +354,7 @@ class Captioner:
                 ret = ctx.tokens(torch.from_numpy(nn[d["nn"]][1].astype(np.int64))).to(self.device)
             for beam, alpha in cfg["decodes"]:
                 cuda = self.device.type == "cuda"
-                amp = torch.autocast("cuda", dtype=torch.bfloat16) if cuda else contextlib.nullcontext()
+                amp = torch.autocast("cuda", dtype=amp_dtype()) if cuda else contextlib.nullcontext()
                 with amp:
                     hyps = m.beam_search(grid.to(self.device), ret=ret, beam=beam, alpha=alpha, min_len=1,
                                          no_repeat=cfg["no_repeat"], n_best=cfg["n_best"])
@@ -273,6 +367,8 @@ class Captioner:
         for ri, (m, vocab, grid, ret_fn) in enumerate(scorers):
             s, mean, unk = score_captions(m, vocab, grid, ret_fn, q, cands)
             df[f"m{ri}_lp_sum"], df[f"m{ri}_lp_mean"], df[f"m{ri}_unk"] = s, mean, unk
+        if var.get("itm"):
+            df = self.itm_features(df, enc)
         df["score"] = self.ranker(variant).predict(df[var["feature_cols"]].to_numpy(np.float32))
         return df
 

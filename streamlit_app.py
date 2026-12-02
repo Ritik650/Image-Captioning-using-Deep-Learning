@@ -26,17 +26,40 @@ st.set_page_config(page_title="Image captioning studio", page_icon=":material/ra
 
 
 # ---------------------------------------------------------------------------- resources
-@st.cache_resource(show_spinner="Loading the models. The first start downloads about 2.5 GB and takes a minute or two.")
+@st.cache_resource(show_spinner="Downloading the models. The first start fetches about 2.5 GB and takes a minute or two.")
+def bundle_dir() -> Path:
+    """CAPTIONER_BUNDLE if set; else the Hub repository CAPTIONER_BUNDLE_REPO, synced into ./bundle on every start
+    (only changed files are downloaded, so an updated bundle is picked up by a reboot); else ./bundle."""
+    if "CAPTIONER_BUNDLE" in os.environ:
+        return Path(os.environ["CAPTIONER_BUNDLE"])
+    bundle = ROOT / "bundle"
+    if DEFAULT_BUNDLE_REPO:
+        from huggingface_hub import snapshot_download
+
+        try:
+            return Path(snapshot_download(DEFAULT_BUNDLE_REPO, local_dir=bundle))
+        except Exception:  # noqa: BLE001 - Hub unreachable: fall back to the last downloaded copy
+            if not (bundle / "system.json").exists():
+                raise
+    if not (bundle / "system.json").exists():
+        raise FileNotFoundError(f"No model bundle at {bundle} and CAPTIONER_BUNDLE_REPO is not set.")
+    return bundle
+
+
+@st.cache_data
+def system_info() -> dict:
+    """The bundle's system.json without the bulky parts (vocabularies), for the page text and metrics."""
+    cfg = json.loads((bundle_dir() / "system.json").read_text())
+    return {"description": cfg.get("description", ""), "finetuned": "clipft" in cfg,
+            "variants": {v: {"n_decoders": len(s["decoders"]), "test_metrics": s.get("test_metrics")}
+                         for v, s in cfg["variants"].items()}}
+
+
+@st.cache_resource(show_spinner="Loading the models.")
 def load_captioner():
     from captioner import Captioner
 
-    bundle = Path(os.environ.get("CAPTIONER_BUNDLE", ROOT / "bundle"))
-    if not (bundle / "system.json").exists():
-        if not DEFAULT_BUNDLE_REPO:
-            raise FileNotFoundError(f"No model bundle at {bundle} and CAPTIONER_BUNDLE_REPO is not set.")
-        from huggingface_hub import snapshot_download
-
-        bundle = Path(snapshot_download(DEFAULT_BUNDLE_REPO, local_dir=ROOT / "bundle"))
+    bundle = bundle_dir()
     low_memory = os.environ.get("CAPTIONER_LOW_MEMORY", "0") == "1"
     return Captioner(bundle, device=os.environ.get("CAPTIONER_DEVICE", "cpu"), low_memory=low_memory)
 
@@ -53,6 +76,10 @@ def load_examples() -> list[dict]:
 
 @st.cache_data
 def load_metrics(variant: str) -> dict | None:
+    """Test metrics stored in the bundle (newer bundles), else the repository's results files."""
+    m = system_info()["variants"].get(variant, {}).get("test_metrics")
+    if m:
+        return m
     f = METRICS_FILES[variant]
     return json.loads(f.read_text())["metrics"] if f.exists() else None
 
@@ -81,8 +108,13 @@ with head_l:
     st.title("Image captioning studio", icon=":material/radiology:")
     st.badge("Work in progress", icon=":material/construction:", color="orange",
              help="The system is evaluated and working, and still being improved.")
-    st.caption("CLIP ViT-L/14 + DINOv2 features, retrieval-augmented Transformer decoders and a learned reranker, "
-               "trained on ROCO radiology. Everyday photos are captioned by BLIP-large.")
+    info = system_info()
+    st.caption(("CLIP ViT-L/14 (original and fine-tuned on ROCO) + DINOv2 features, retrieval-augmented Transformer "
+                "decoders and a learned reranker with image-caption matching, trained on ROCO radiology. "
+                if info["finetuned"] else
+                "CLIP ViT-L/14 + DINOv2 features, retrieval-augmented Transformer decoders and a learned reranker, "
+                "trained on ROCO radiology. ")
+               + "Everyday photos are captioned by BLIP-large.")
 with head_r:
     with st.container(horizontal=True, horizontal_alignment="right"):
         mode_label = st.segmented_control(
@@ -90,8 +122,9 @@ with head_r:
             help="Auto picks the radiology model when the image looks like a medical scan.")
         quality = st.segmented_control(
             "Radiology model", ["Fast", "Best"], default="Fast", required=True, key="variant",
-            help="Fast: one decoder, about 10 s per image on a small CPU. Best: four decoders, about 35 s, "
-                 "slightly higher test scores. Both use the same learned reranker design.")
+            help=f"Fast: one decoder. Best: {info['variants']['best']['n_decoders']} decoders, slower, slightly "
+                 "higher test scores. Both use the same learned reranker design. On a small CPU an image takes "
+                 "roughly 10 to 40 seconds.")
 mode = {"Auto": "auto", "Radiology": "radiology", "General photo": "general"}[mode_label]
 variant = quality.lower()
 

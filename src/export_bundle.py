@@ -10,8 +10,12 @@ Hugging Face Hub when deployed). It contains:
   router_text.npy             CLIP text embeddings of the routing prompts
   thumbs.bin, thumbs_offsets.npy  128 px JPEG thumbnails of the training images (shown in the app)
   models/{clip,dinov2,blip}   frozen encoders (fp16 safetensors) and the general-domain captioner
+  models/clipft/              CLIP fine-tuned on ROCO, if the system uses it: the upper vision layers that
+                              differ from the original CLIP (vision_top.safetensors) and the text tower
+                              (text/) used for the image-caption matching features
 
     python src/export_bundle.py --ltr_config configs/ltr.json --out bundle
+    python src/export_bundle.py --ltr_config configs/ltr_ft_itm.json --fast_name ltr_ft_itm_fast --out bundle
 """
 import argparse
 import json
@@ -26,7 +30,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from common import Vocab, load_split, run_features  # noqa: E402
 
 # feature directory -> encoder name used inside the bundle
-ARCH = {"data/features/clip-l14": "clip", "data/features/dinov2-b14": "dinov2"}
+ARCH = {"data/features/clip-l14": "clip", "data/features/dinov2-b14": "dinov2", "data/features/clip-ft": "clipft"}
+CLIPFT_LOCAL = "data/models/clip-l14-roco"  # src/finetune_clip.py --out
 MODELS = {
     "clip": {"id": "openai/clip-vit-large-patch14", "revision": "32bd64288804d66eefd0ccbe215aa642df71cc41",
              "local": "data/models/clip-vit-large-patch14"},
@@ -50,15 +55,63 @@ def norm_dir(d):
     return str(Path(d).as_posix()).rstrip("/")
 
 
-def write_model_card(out, name):
+def model_src(key):
+    """Local copy of a pinned Hub model if present, else (Hub id, revision)."""
+    m = MODELS[key]
+    return (m["local"], {}) if Path(m["local"]).exists() else (m["id"], {"revision": m["revision"]})
+
+
+def export_clipft(out, src=CLIPFT_LOCAL):
+    """Fine-tuned CLIP: only the vision layers that differ from the original, plus the text tower."""
+    from safetensors.torch import save_file
+    from transformers import CLIPTextModelWithProjection, CLIPTokenizerFast, CLIPVisionModelWithProjection
+
+    path, kw = model_src("clip")
+    base = CLIPVisionModelWithProjection.from_pretrained(path, **kw).state_dict()
+    ft = CLIPVisionModelWithProjection.from_pretrained(src)
+    sd, n = ft.state_dict(), ft.config.num_hidden_layers
+    changed = [i for i in range(n) if any(not torch.equal(v, base[k]) for k, v in sd.items()
+                                          if k.startswith(f"vision_model.encoder.layers.{i}."))]
+    start = changed[0]
+    frozen = [k for k in sd if not k.startswith(("vision_model.encoder.layers.", "vision_model.post_layernorm",
+                                                 "visual_projection"))]
+    assert all(torch.equal(sd[k], base[k]) for k in frozen) and changed == list(range(start, n)), \
+        "fine-tuned CLIP must share the original's embeddings and bottom layers (see finetune_clip.py)"
+    top = {}
+    for k, v in sd.items():
+        if k.startswith("vision_model.encoder.layers."):
+            i = int(k.split(".")[3])
+            if i >= start:
+                top[f"layers.{i - start}." + k.split(".", 4)[4]] = v.half().contiguous()
+        elif k.startswith("vision_model.post_layernorm."):
+            top["post_layernorm." + k.split(".")[-1]] = v.half().contiguous()
+        elif k.startswith("visual_projection."):
+            top[k] = v.half().contiguous()
+    d = out / "models" / "clipft"
+    d.mkdir(parents=True, exist_ok=True)
+    save_file(top, str(d / "vision_top.safetensors"))
+    CLIPTextModelWithProjection.from_pretrained(src, torch_dtype=torch.float16).save_pretrained(d / "text", safe_serialization=True)
+    CLIPTokenizerFast.from_pretrained(src).save_pretrained(d / "text")
+    return {"vision_top": "models/clipft/vision_top.safetensors", "text": "models/clipft/text", "start": start,
+            "projection_dim": ft.config.projection_dim, "image_emb": "clipft_emb", "source": src}
+
+
+def write_model_card(out, variants, finetuned):
     """README.md for the Hugging Face Hub repository that hosts the bundle."""
     rows = []
-    for label, f in (("best (4 decoders)", f"metrics_test_{name}.json"), ("fast (1 decoder)", "metrics_test_ltr_fast.json")):
-        mf = Path("results") / f
-        if mf.exists():
-            m = json.loads(mf.read_text())["metrics"]
+    for v, spec in variants.items():
+        m = spec.get("test_metrics")
+        if m:
+            n = len(spec["decoders"])
+            label = f"{v} ({n} decoder{'s' if n > 1 else ''})"
             rows.append(f"| {label} | " + " | ".join(f"{m[k]:.3f}" for k in ("BLEU-1", "BLEU-4", "METEOR", "ROUGE-L", "CIDEr")) + " |")
     rows = "\n".join(rows)
+    encoders = ("OpenAI CLIP ViT-L/14 (original, and a copy contrastively\nfine-tuned on the ROCO training pairs) "
+                "and DINOv2-base features, retrieval-augmented Transformer decoders and a LightGBM\nreranker that "
+                "also uses the fine-tuned CLIP's image-caption similarity") if finetuned else \
+        "frozen CLIP ViT-L/14 and DINOv2-base\nfeatures, retrieval-augmented Transformer decoders and a LightGBM reranker"
+    clipft_row = ("| `models/clipft/` | CLIP fine-tuned on ROCO: its upper vision layers (the lower ones are shared "
+                  "with `models/clip`) and its text tower |\n") if finetuned else ""
     card = f"""---
 license: mit
 library_name: pytorch
@@ -70,8 +123,7 @@ tags: [image-captioning, radiology, medical-imaging, roco, clip, dinov2, streaml
 
 Model files for the Streamlit app and `src/predict.py` in
 [Image-Captioning-using-Deep-Learning](https://github.com/Ritik650/Image-Captioning-using-Deep-Learning).
-Radiology images are captioned by a system trained on the ROCO dataset: frozen CLIP ViT-L/14 and DINOv2-base
-features, retrieval-augmented Transformer decoders and a LightGBM reranker. Other images are routed to
+Radiology images are captioned by a system trained on the ROCO dataset: {encoders}. Other images are routed to
 BLIP-large (Salesforce, BSD-3-Clause, fine-tuned on COCO).
 
 **Not for clinical use.** Captions often describe what similar figures in the literature say rather than what a
@@ -94,7 +146,7 @@ particular image shows.
 | `thumbs.bin`, `thumbs_offsets.npy` | 128 px thumbnails of the training images, shown as nearest neighbours |
 | `ltr_model.txt` | LightGBM reranker |
 | `router_text.npy` | CLIP text embeddings used to route radiology vs other images |
-| `models/` | fp16 copies of OpenAI CLIP ViT-L/14 (vision tower), Meta DINOv2-base and Salesforce BLIP-large |
+{clipft_row}| `models/` | fp16 copies of OpenAI CLIP ViT-L/14 (vision tower), Meta DINOv2-base and Salesforce BLIP-large |
 
 ROCO images and captions come from the PubMed Central Open Access subset and keep the licences of their source
 articles. CLIP (MIT), DINOv2 (Apache-2.0) and BLIP (BSD-3-Clause) keep their own licences.
@@ -109,8 +161,9 @@ def main():
     ap.add_argument("--out", default="bundle")
     ap.add_argument("--no_models", action="store_true", help="do not copy encoder / BLIP weights")
     ap.add_argument("--no_thumbs", action="store_true", help="do not write training-image thumbnails")
-    ap.add_argument("--fast_variant", default="results/metrics_test_ltr_fast.json",
-                    help="metrics file of the fast variant (its config records which decoders it uses)")
+    ap.add_argument("--fast_name", default="ltr_fast",
+                    help="name of the fast reranker variant (src/ltr.py --keep_runs ... --name <fast_name> --fit); "
+                         "its results/metrics_test_<fast_name>.json records which decoders it uses")
     args = ap.parse_args()
     cfg = json.loads(Path(args.ltr_config).read_text())
     out = Path(args.out)
@@ -122,8 +175,9 @@ def main():
     for name, e in cfg["encoders"].items():
         fj = Path(e["dir"]) / "fusion.json"
         if fj.exists():
-            parts = [(f"{ARCH[norm_dir(p['dir'])]}_{p['emb']}", p["weight"], p["dir"], p["emb"])
-                     for p in json.loads(fj.read_text())]
+            fusion = json.loads(fj.read_text())
+            fusion = fusion["parts"] if isinstance(fusion, dict) else fusion  # tune_fusion.py / fuse_embeddings.py
+            parts = [(f"{ARCH[norm_dir(p['dir'])]}_{p['emb']}", p["weight"], p["dir"], p["emb"]) for p in fusion]
         else:
             parts = [(f"{ARCH[norm_dir(e['dir'])]}_{e['emb']}", 1.0, e["dir"], e["emb"])]
         retrieval[name] = [[p, w] for p, w, _, _ in parts]
@@ -169,20 +223,32 @@ def main():
 
     # 4. reranker
     ltr_dir = Path(cfg["cache"])
+    name = Path(args.ltr_config).stem
+
+    def test_metrics(n):
+        f = Path("results") / f"metrics_test_{n}.json"
+        return json.loads(f.read_text()) if f.exists() else None
+
     variants = {"best": {"decoders": list(range(len(cfg["runs"]))), "ltr": "ltr_model.txt",
                          "feature_cols": json.loads((ltr_dir / "feature_cols.json").read_text())}}
     shutil.copy(ltr_dir / "ltr_model.txt", out / "ltr_model.txt")
-    fast = json.loads(Path(args.fast_variant).read_text())["config"] if Path(args.fast_variant).exists() else None
-    if fast:  # reranker trained on a subset of the decoders (src/ltr.py --keep_runs ... --name ltr_fast)
-        shutil.copy(ltr_dir / "ltr_model_ltr_fast.txt", out / "ltr_model_fast.txt")
-        variants["fast"] = {"decoders": fast["keep_runs"], "ltr": "ltr_model_fast.txt",
-                            "feature_cols": json.loads((ltr_dir / "feature_cols_ltr_fast.json").read_text())}
+    if test_metrics(name):
+        variants["best"]["test_metrics"] = test_metrics(name)["metrics"]
+    fast = test_metrics(args.fast_name)
+    if fast:  # reranker trained on a subset of the decoders (src/ltr.py --keep_runs ... --name <fast_name>)
+        shutil.copy(ltr_dir / f"ltr_model_{args.fast_name}.txt", out / "ltr_model_fast.txt")
+        variants["fast"] = {"decoders": fast["config"]["keep_runs"], "ltr": "ltr_model_fast.txt",
+                            "feature_cols": json.loads((ltr_dir / f"feature_cols_{args.fast_name}.json").read_text()),
+                            "test_metrics": fast["metrics"]}
+    for v in variants.values():
+        v["itm"] = any(c.startswith("itm") for c in v["feature_cols"])
 
     # 5. router text embeddings (CLIP text tower is not needed at inference time)
     from transformers import CLIPModel, CLIPTokenizer
 
-    clip_full = CLIPModel.from_pretrained(MODELS["clip"]["local"]).eval()
-    tok = CLIPTokenizer.from_pretrained(MODELS["clip"]["local"])
+    path, kw = model_src("clip")
+    clip_full = CLIPModel.from_pretrained(path, **kw).eval()
+    tok = CLIPTokenizer.from_pretrained(path, **kw)
     with torch.no_grad():
         t = clip_full.get_text_features(**tok(RADIOLOGY_PROMPTS + OTHER_PROMPTS, padding=True, return_tensors="pt"))
     np.save(out / "router_text.npy", torch.nn.functional.normalize(t, dim=-1).numpy().astype(np.float32))
@@ -191,17 +257,29 @@ def main():
     if not args.no_models:
         from transformers import AutoModel, BlipForConditionalGeneration, BlipProcessor, CLIPVisionModelWithProjection
 
-        CLIPVisionModelWithProjection.from_pretrained(MODELS["clip"]["local"], torch_dtype=torch.float16) \
+        path, kw = model_src("clip")
+        CLIPVisionModelWithProjection.from_pretrained(path, torch_dtype=torch.float16, **kw) \
             .save_pretrained(out / "models" / "clip", safe_serialization=True)
-        AutoModel.from_pretrained(MODELS["dinov2"]["local"], torch_dtype=torch.float16) \
+        path, kw = model_src("dinov2")
+        AutoModel.from_pretrained(path, torch_dtype=torch.float16, **kw) \
             .save_pretrained(out / "models" / "dinov2", safe_serialization=True)
-        BlipForConditionalGeneration.from_pretrained(MODELS["blip"]["local"], torch_dtype=torch.float16) \
+        path, kw = model_src("blip")
+        BlipForConditionalGeneration.from_pretrained(path, torch_dtype=torch.float16, **kw) \
             .save_pretrained(out / "models" / "blip", safe_serialization=True)
-        BlipProcessor.from_pretrained(MODELS["blip"]["local"]).save_pretrained(out / "models" / "blip")
+        BlipProcessor.from_pretrained(path, **kw).save_pretrained(out / "models" / "blip")
+
+    # 7. fine-tuned CLIP (part of the radiology system itself, so exported even with --no_models)
+    clipft = None
+    if any("clipft" in d["feats"] for d in decoders) or "clipft_emb" in parts_needed \
+            or any(v["itm"] for v in variants.values()):
+        clipft = export_clipft(out)
 
     system = {
-        "description": "ROCO radiology captioner (CLIP ViT-L/14 + DINOv2-base features, retrieval-augmented "
-                       "Transformer decoders, learned reranker) + BLIP-large for non-radiology images",
+        "description": ("ROCO radiology captioner (CLIP ViT-L/14, CLIP fine-tuned on ROCO and DINOv2-base features, "
+                        "retrieval-augmented Transformer decoders, learned reranker with image-caption matching) "
+                        if clipft else
+                        "ROCO radiology captioner (CLIP ViT-L/14 + DINOv2-base features, retrieval-augmented "
+                        "Transformer decoders, learned reranker) ") + "+ BLIP-large for non-radiology images",
         "models": {k: {kk: vv for kk, vv in v.items() if kk != "local"} for k, v in MODELS.items()},
         "grid": 4,
         "embeddings": sorted(parts_needed),
@@ -216,8 +294,10 @@ def main():
                    "knn": "clip" if "clip" in cfg["encoders"] else list(cfg["encoders"])[0],
                    "sim_high": 0.80, "sim_low": 0.72},
     }
+    if clipft:
+        system["clipft"] = clipft
     (out / "system.json").write_text(json.dumps(system, indent=1))
-    write_model_card(out, Path(args.ltr_config).stem)
+    write_model_card(out, variants, bool(clipft))
     total = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
     print(f"bundle written to {out} ({total / 1e9:.2f} GB)")
 
