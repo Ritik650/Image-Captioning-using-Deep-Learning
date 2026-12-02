@@ -22,12 +22,13 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn.functional as F
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from common import Vocab, amp_dtype  # noqa: E402
+from common import Vocab, amp_dtype, is_english  # noqa: E402
 from extract_features import NORM, pad_square  # noqa: E402
 from ltr import candidate_frame, score_captions  # noqa: E402
 from model import CaptionModel  # noqa: E402
@@ -388,6 +389,10 @@ class Captioner:
                               "caption": self.captions_raw[j]} for s, j in zip(sims[0, :n_neighbours], idxs[0, :n_neighbours])]
         if domain == "radiology":
             df = self.caption_radiology(enc, nn, variant).sort_values("score", ascending=False)
+            if self.cfg.get("prefer_english"):  # English candidates first (each group still in score order)
+                eng = np.array([is_english(c) for c in df["cand"]])
+                if eng.any():
+                    df = pd.concat([df[eng], df[~eng]])
             gen = df["gen"].to_numpy()
             res["caption"] = df["cand"].iloc[0]  # normalised text, as evaluated
             res["source"] = "generated" if gen[0] else "retrieved"
