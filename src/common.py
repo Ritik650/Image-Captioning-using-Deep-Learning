@@ -30,6 +30,17 @@ def normalize(text: str) -> str:
     return " ".join(t for t in toks if t)
 
 
+def amp_dtype():
+    """Autocast dtype: bfloat16 on GPUs that support it natively (Ampere+), float16 otherwise.
+
+    Free cloud GPUs (Kaggle T4 / P100, Colab T4) have no native bfloat16, so they run in float16;
+    train.py then adds a GradScaler. On the original RTX 3050 this still returns bfloat16.
+    """
+    if torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8:
+        return torch.bfloat16
+    return torch.float16
+
+
 def load_split(data_dir, split):
     df = pd.read_csv(Path(data_dir) / f"{split}.csv", keep_default_na=False)
     df["norm"] = df["caption"].map(normalize)

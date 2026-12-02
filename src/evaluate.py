@@ -18,7 +18,7 @@ import pandas as pd
 import torch
 
 sys.path.insert(0, str(Path(__file__).parent))
-from common import Grid, Vocab, load_split, run_features  # noqa: E402
+from common import Grid, Vocab, load_split, run_features, amp_dtype  # noqa: E402
 from metrics import coco_metrics, fmt  # noqa: E402
 from model import load_model  # noqa: E402
 from retrieval import Consensus, RetrievalContext, knn  # noqa: E402
@@ -42,7 +42,7 @@ def decode_nbest(run, split, beam, alpha, min_len, no_repeat, n_best, bs=128, ca
     out = []
     for i in range(0, len(feats), bs):
         ret = ctx.get(split, torch.arange(i, min(i + bs, len(feats)))).cuda() if ctx else None
-        with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
+        with torch.no_grad(), torch.autocast("cuda", dtype=amp_dtype()):
             hyps = model.beam_search(feats[i:i + bs].cuda(), ret=ret, beam=beam, alpha=alpha, min_len=min_len,
                                      no_repeat=no_repeat, n_best=n_best)
         out += [[(vocab.decode(t), s) for t, s in h] for h in hyps]

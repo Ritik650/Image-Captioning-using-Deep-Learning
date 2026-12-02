@@ -32,7 +32,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).parent))
 from cider import CiderD, _ngrams  # noqa: E402
-from common import PAD, UNK, Grid, Vocab, load_split, run_features  # noqa: E402
+from common import PAD, UNK, Grid, Vocab, load_split, run_features, amp_dtype  # noqa: E402
 from evaluate import decode_nbest  # noqa: E402
 from metrics import coco_metrics, fmt  # noqa: E402
 from model import load_model  # noqa: E402
@@ -127,7 +127,7 @@ def score_captions(model, vocab, grid, ret_fn, q, cands, max_tokens=4096):
         uq, inv = torch.unique(qi, return_inverse=True)  # encode every image once, not once per candidate
         ret = ret_fn(uq).to(dev) if ret_fn else None
         T = T.to(dev)
-        amp = torch.autocast("cuda", dtype=torch.bfloat16) if dev.type == "cuda" else contextlib.nullcontext()
+        amp = torch.autocast("cuda", dtype=amp_dtype()) if dev.type == "cuda" else contextlib.nullcontext()
         with amp:
             mem, mask = model.encode(grid[uq].to(dev), ret)
             inv = inv.to(dev)
