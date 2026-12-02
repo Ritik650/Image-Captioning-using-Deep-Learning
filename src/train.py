@@ -16,7 +16,7 @@ import torch
 import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).parent))
-from common import PAD, Grid, Vocab, load_split  # noqa: E402
+from common import PAD, Grid, Vocab, load_split, amp_dtype  # noqa: E402
 from metrics import coco_metrics, fmt  # noqa: E402
 from model import CaptionModel  # noqa: E402
 from retrieval import RetrievalContext  # noqa: E402
@@ -42,7 +42,7 @@ def generate(model, feats, vocab, beam=1, bs=256, ret=None, **kw):
     for i in range(0, len(feats), bs):
         f = feats[i:i + bs].cuda(non_blocking=True)
         r = None if ret is None else ret[i:i + bs].cuda(non_blocking=True)
-        with torch.autocast("cuda", dtype=torch.bfloat16):
+        with torch.autocast("cuda", dtype=amp_dtype()):
             hyps = model.beam_search(f, ret=r, beam=beam, **kw)
         out += [vocab.decode(h[0][0]) for h in hyps]
     return out
@@ -117,6 +117,8 @@ def main():
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: min(1.0, (s + 1) / args.warmup) * 0.5 * (1 + math.cos(math.pi * min(1.0, s / total))))
 
+    # float16 autocast (GPUs without native bfloat16) needs loss scaling; bfloat16 does not
+    scaler = torch.cuda.amp.GradScaler(enabled=amp_dtype() == torch.float16)
     best, history = -1.0, []
     for ep in range(1, args.epochs + 1):
         model.train()
@@ -129,14 +131,16 @@ def main():
             tok = tok[:, :L].cuda(non_blocking=True)
             f = tr_f[idx].cuda(non_blocking=True)
             ret = ctx.get(args.train_split, idx).cuda(non_blocking=True) if ctx else None
-            with torch.autocast("cuda", dtype=torch.bfloat16):
+            with torch.autocast("cuda", dtype=amp_dtype()):
                 logits = model(f, tok[:, :-1], ret)
             loss = F.cross_entropy(logits.float().reshape(-1, logits.shape[-1]), tok[:, 1:].reshape(-1),
                                    ignore_index=PAD, label_smoothing=args.ls)
             opt.zero_grad(set_to_none=True)
-            loss.backward()
+            scaler.scale(loss).backward()
+            scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step()
+            scaler.step(opt)
+            scaler.update()
             sched.step()
             run += loss.item()
         tr_loss = run / steps_per_epoch
@@ -144,7 +148,7 @@ def main():
         # validation: teacher-forced loss on all val + greedy CIDEr on a fixed subset
         model.eval()
         vl, vn = 0.0, 0
-        with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
+        with torch.no_grad(), torch.autocast("cuda", dtype=amp_dtype()):
             for i in range(0, len(va), 512):
                 tok = va_tok[i:i + 512]
                 L = int((tok != PAD).sum(1).max())
