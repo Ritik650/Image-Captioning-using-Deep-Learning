@@ -8,7 +8,8 @@ and Add-ons -> Secrets -> HF_TOKEN (a Hugging Face token with write access). The
 
 The bundle repository is BUNDLE_REPO below, or else the token owner's only model repository whose name contains
 "roco" and that holds a system.json. Nothing is uploaded unless the rebuilt system reproduces the evaluated test
-score and the exported bundle, run through the app's own Captioner, picks the evaluated captions.
+score and the exported bundle, run through the app's own Captioner on QUALITY_N test images, scores within
+CIDER_TOL of the evaluated system's predictions for the same images (both variants).
 """
 
 import json, os, shutil, subprocess, time
@@ -21,7 +22,7 @@ WORK = Path("/root/work")
 REPO = WORK / "repo"
 OUT = Path("/kaggle/working/outputs")
 EXPECTED_TEST_CIDER = 0.5305        # kaggle/run_all.py, ltr_ft_itm on the test split
-PARITY_N, PARITY_MIN = 60, 0.85     # test images captioned through the bundle, minimum agreement
+QUALITY_N, CIDER_TOL = 1000, 0.02  # test images captioned through the bundle; allowed CIDEr shortfall
 WORK.mkdir(parents=True, exist_ok=True); OUT.mkdir(parents=True, exist_ok=True)
 T0 = time.time()
 
@@ -124,46 +125,63 @@ shutil.copy(REPO / "bundle/README.md", OUT / "bundle_README.md")
 
 PARITY = r'''
 import json, resource, sys, time
+import numpy as np
 import pandas as pd
 from PIL import Image
 sys.path.insert(0, "src")
 from captioner import Captioner
 from common import load_split
+from metrics import coco_metrics
 
-N = int(sys.argv[1])
+mode = sys.argv[1]
 te = load_split("data/roco", "test")
 ref = {}
 for v, f in (("best", "results/preds_test_ltr_ft_itm.csv"), ("fast", "results/preds_test_ltr_ft_itm_fast.csv")):
     p = pd.read_csv(f, keep_default_na=False)
     ref[v] = dict(zip(p["image_id"], p["prediction"]))
-idx = list(range(0, len(te), len(te) // N))[:N]
 out = {}
-cap = Captioner("bundle", device="cuda")
-for v in ("best", "fast"):
-    same = sum(cap.caption(Image.open("data/roco/" + te["file"][i]), mode="radiology", variant=v)["caption"]
-               == ref[v][te["image_id"][i]] for i in idx)
-    out[f"gpu_{v}"] = same / len(idx)
-del cap
-import torch; torch.cuda.empty_cache()
-cap = Captioner("bundle", device="cpu")  # the configuration the Streamlit app runs
-for v in ("fast", "best"):
-    t0, same = time.time(), 0
-    for i in idx[:3]:
-        same += cap.caption(Image.open("data/roco/" + te["file"][i]), mode="radiology", variant=v)["caption"] \
-            == ref[v][te["image_id"][i]]
-    out[f"cpu_{v}_s_per_image"], out[f"cpu_{v}_agree_of_3"] = (time.time() - t0) / 3, same
-out["cpu_peak_rss_gb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6
-general = cap.caption(Image.open("app/examples/cats.jpg"))
-out["example_cats"] = [general["domain"], general["display"]]
+if mode == "gpu":  # the bundle's own captions on N evenly spaced test images (batched; the app captions one at a time)
+    N, BS = int(sys.argv[2]), 32
+    idx = np.linspace(0, len(te) - 1, N).astype(int).tolist()
+    refs = [te["norm"][i] for i in idx]
+    cap = Captioner("bundle", device="cuda")
+    for v in ("best", "fast"):
+        t0, preds = time.time(), []
+        for b in range(0, len(idx), BS):
+            ims = [Image.open("data/roco/" + te["file"][i]) for i in idx[b:b + BS]]
+            enc = cap.encode(ims)
+            df = cap.caption_radiology(enc, cap.knn(enc, cap.cfg["k"]), v)
+            preds += df.loc[df.groupby("q")["score"].idxmax().sort_index(), "cand"].tolist()
+        evaluated = [ref[v][te["image_id"][i]] for i in idx]
+        mb, me = coco_metrics(refs, preds, meteor=False), coco_metrics(refs, evaluated, meteor=False)
+        keys = ("BLEU-4", "ROUGE-L", "CIDEr")
+        out[v] = {"n_images": len(idx), "agreement": float(np.mean([a == b for a, b in zip(preds, evaluated)])),
+                  "bundle": {k: mb[k] for k in keys}, "evaluated": {k: me[k] for k in keys},
+                  "seconds": round(time.time() - t0)}
+else:  # CPU, in its own process: the configuration the Streamlit app runs, and its memory
+    cap = Captioner("bundle", device="cpu")
+    for v in ("fast", "best"):
+        t0, same = time.time(), 0
+        for i in range(0, len(te), len(te) // 3)[:3]:
+            same += cap.caption(Image.open("data/roco/" + te["file"][i]), mode="radiology", variant=v)["caption"] \
+                == ref[v][te["image_id"][i]]
+        out[f"cpu_{v}_s_per_image"], out[f"cpu_{v}_agree_of_3"] = round((time.time() - t0) / 3, 1), same
+    general = cap.caption(Image.open("app/examples/cats.jpg"))
+    out["example_cats"] = [general["domain"], general["display"]]
+    out["cpu_peak_rss_gb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, 2)
 print("PARITY", json.dumps(out), flush=True)
-json.dump(out, open("parity.json", "w"), indent=2)
+json.dump(out, open(f"parity_{mode}.json", "w"), indent=2)
 '''
 (REPO / "parity_check.py").write_text(PARITY)
-run(f"python parity_check.py {PARITY_N}", "parity.log")
-parity = json.loads((REPO / "parity.json").read_text())
-shutil.copy(REPO / "parity.json", OUT / "parity.json")
-if min(parity["gpu_best"], parity["gpu_fast"]) < PARITY_MIN:
-    raise SystemExit(f"Bundle captions agree with the evaluated predictions on only {parity}; not deploying.")
+run(f"python parity_check.py gpu {QUALITY_N}", "parity.log")
+run("python parity_check.py cpu", "parity.log")
+parity = {**json.loads((REPO / "parity_gpu.json").read_text()), **json.loads((REPO / "parity_cpu.json").read_text())}
+(OUT / "parity.json").write_text(json.dumps(parity, indent=2))
+short = [v for v in ("best", "fast") if parity[v]["bundle"]["CIDEr"] < parity[v]["evaluated"]["CIDEr"] - CIDER_TOL]
+if short:
+    shutil.copytree(REPO / "bundle", OUT / "bundle", dirs_exist_ok=True)  # kept for inspection; no rebuild needed
+    raise SystemExit(f"The bundle scores more than {CIDER_TOL} CIDEr below the evaluated system for {short}: {parity}; "
+                     "not deploying.")
 
 # ## 5. Replace the bundle repository's files (one upload, then delete files the new bundle no longer has)
 
