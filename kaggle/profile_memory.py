@@ -45,12 +45,19 @@ from captioner import Captioner
 config = sys.argv[1]
 proc = psutil.Process()
 mb = lambda x: round(x / 2**20)
-state = {"uss": 0, "rss": 0, "stop": False}
+state = {"uss": 0, "rss": 0, "anon": 0, "stop": False}
+
+def anon_bytes():  # anonymous memory only: what the kernel cannot drop under memory pressure
+    for line in open("/proc/self/smaps_rollup"):
+        if line.startswith("Anonymous:"):
+            return int(line.split()[1]) * 1024
+    return 0
 
 def sample():
     while not state["stop"]:
         f = proc.memory_full_info()
         state["uss"], state["rss"] = max(state["uss"], f.uss), max(state["rss"], f.rss)
+        state["anon"] = max(state["anon"], anon_bytes())
         time.sleep(0.05)
 
 if config == "old_quantize":  # the quantisation loop before the fix, for reference
@@ -65,6 +72,15 @@ if config == "old_quantize":  # the quantisation loop before the fix, for refere
         return model.float()
     captioner._quantize = old_q
 
+if config == "drop_mmap":  # also unmap the training embeddings before loading the general-photo model
+    import numpy as np
+    _orig_release = Captioner.release
+    def _release(self, part):
+        if part == "radiology":
+            self.emb = {n: np.load(self.dir / f"train_{n}.npy", mmap_mode="r") for n in self.cfg["embeddings"]}
+        _orig_release(self, part)
+    Captioner.release = _release
+
 ex = {e["label"]: e["file"] for e in json.load(open("app/examples/examples.json"))}
 chest = Image.open("app/examples/" + ex["Chest radiograph"])
 cats = Image.open("app/examples/" + ex["Photo: cats"])
@@ -72,13 +88,14 @@ threading.Thread(target=sample, daemon=True).start()
 steps = []
 
 def step(name, fn):
-    state["uss"] = state["rss"] = 0
+    state["uss"] = state["rss"] = state["anon"] = 0
     t0 = time.time()
     out = fn()
     gc.collect()
     time.sleep(0.3)
     f = proc.memory_full_info()
-    steps.append({"step": name, "peak_uss_mb": mb(state["uss"]), "peak_rss_mb": mb(state["rss"]),
+    steps.append({"step": name, "peak_anon_mb": mb(state["anon"]), "end_anon_mb": mb(anon_bytes()),
+                  "peak_uss_mb": mb(state["uss"]), "peak_rss_mb": mb(state["rss"]),
                   "end_uss_mb": mb(f.uss), "end_rss_mb": mb(f.rss), "seconds": round(time.time() - t0, 1),
                   "caption": out})
     print(json.dumps(steps[-1]), flush=True)
@@ -107,7 +124,7 @@ subprocess.run([sys.executable, "-c", "from transformers import BlipProcessor, B
                 "for m in ['Salesforce/blip-image-captioning-large', 'Salesforce/blip-image-captioning-base']:\n"
                 "    BlipProcessor.from_pretrained(m); B.from_pretrained(m)"], check=True)
 results = []
-for config in ["swap_fixed", "old_quantize", "no_swap", "blip_base"]:
+for config in ["swap_fixed", "drop_mmap", "old_quantize"]:
     print(f"\n=== {config}", flush=True)
     p = subprocess.run([sys.executable, "profile_child.py", config], cwd=REPO, capture_output=True, text=True)
     lines = [ln for ln in p.stdout.splitlines() if ln.startswith("PROFILE ")]
@@ -117,6 +134,6 @@ for config in ["swap_fixed", "old_quantize", "no_swap", "blip_base"]:
     else:
         print("FAILED", config, p.stderr[-2000:], flush=True)
 (OUT / "profile.json").write_text(json.dumps(results, indent=2))
-print("\nSUMMARY (MB: peak private / peak RSS per step)")
+print("\nSUMMARY (MB: peak anonymous / peak private / peak RSS per step)")
 for r in results:
-    print(r["config"], " | ".join(f"{s['step']}: {s['peak_uss_mb']}/{s['peak_rss_mb']}" for s in r["steps"]))
+    print(r["config"], " | ".join(f"{s['step']}: {s['peak_anon_mb']}/{s['peak_uss_mb']}/{s['peak_rss_mb']}" for s in r["steps"]))
