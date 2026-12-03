@@ -5,7 +5,7 @@ This run captions every test image through the bundle the Streamlit app download
 and scores two selection rules on the full test set with the standard COCO toolkit:
   top      the reranker's top candidate (what the app shows today)
   english  the top-scored English candidate (common.is_english), falling back to the top candidate
-If, for both variants, "english" scores at least MAX_CIDER_DROP below "top" at worst, the bundle's system.json gets
+If, for both variants, "english" scores no more than MAX_CIDER_DROP below "top", the bundle's system.json gets
 prefer_english = true and test metrics measured from the bundle's own captions under that rule (only system.json
 changes). Otherwise nothing is uploaded.
 

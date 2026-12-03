@@ -13,8 +13,10 @@ ROWS = [
     ("decoder_clip_dinov2", "Decoder on CLIP + DINOv2 features"),
     ("decoder_clip_dinov2_retrieval_aug", "Retrieval-augmented decoder on CLIP + DINOv2 features"),
     ("consensus_rerank", "Previous system: 2 decoders + retrieved captions, consensus reranking"),
-    ("ltr", "**Final (best): 4 decoders + retrieved captions, learned reranker**"),
-    ("ltr_fast", "**Final (fast): 1 decoder + retrieved captions, learned reranker**"),
+    ("ltr", "Learned reranker (best): 4 decoders + retrieved captions"),
+    ("ltr_fast", "Learned reranker (fast): 1 decoder + retrieved captions"),
+    ("ltr_ft_itm", "**Current (best): CLIP fine-tuned on ROCO, 2 decoders, reranker with image-caption matching**"),
+    ("ltr_ft_itm_fast", "**Current (fast): CLIP fine-tuned on ROCO, 1 decoder, reranker with image-caption matching**"),
 ]
 KEYS = ["BLEU-1", "BLEU-2", "BLEU-3", "BLEU-4", "METEOR", "ROUGE-L", "CIDEr"]
 
