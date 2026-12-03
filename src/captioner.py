@@ -119,12 +119,15 @@ class _ClipTop(torch.nn.Module):
 
 
 class Captioner:
-    def __init__(self, bundle, device=None, int8=None, load_general=False, encoder_dtype=None, low_memory=False):
+    def __init__(self, bundle, device=None, int8=None, load_general=False, encoder_dtype=None, low_memory=False,
+                 swap_heads=False):
         """int8: components to quantise to int8 on CPU, a subset of {"encoders", "decoders", "blip"}.
         Default on CPU: BLIP only. The encoders and decoders are not quantised because the reranker's
         features are sensitive to small changes in image similarity and decoder scores; on CPU the
         encoders keep fp16 weights with fp32 compute. low_memory=True does the same for the decoders
-        (about 0.4 GB less, ~40% slower)."""
+        (about 0.4 GB less, ~40% slower). swap_heads=True keeps either the radiology decoders and text
+        tower or the general-photo captioner in memory, never both: whichever is not needed for the current
+        image is released and reloads on demand (for small machines such as Streamlit Community Cloud)."""
         self.dir = Path(bundle)
         self.cfg = json.loads((self.dir / "system.json").read_text())
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -178,6 +181,7 @@ class Captioner:
         self.cons = Consensus(self.captions)
 
         self.low_memory = low_memory
+        self.swap_heads = swap_heads
         self._decoders, self._rankers = {}, {}
 
         self.router_text = torch.from_numpy(np.load(self.dir / "router_text.npy")).float()
@@ -190,6 +194,23 @@ class Captioner:
             self.load_general()
 
     # ------------------------------------------------------------------ lazily loaded parts
+    def release(self, part):
+        """Free the 'radiology' head (decoders + text tower) or the 'general' head (BLIP); both reload on use."""
+        import gc
+
+        if part == "radiology":
+            self._decoders.clear()
+            self._text = None
+        elif part == "general":
+            self.blip = None
+        gc.collect()
+        try:  # hand freed heap memory back to the OS (glibc)
+            import ctypes
+
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except (OSError, AttributeError):
+            pass
+
     def decoder(self, i):
         """(model, vocab, spec, retrieval context) of decoder i, loaded on first use."""
         if i not in self._decoders:
@@ -388,6 +409,8 @@ class Captioner:
         res["neighbours"] = [{"train_index": int(j), "image_id": self.train_ids[j], "similarity": float(s),
                               "caption": self.captions_raw[j]} for s, j in zip(sims[0, :n_neighbours], idxs[0, :n_neighbours])]
         if domain == "radiology":
+            if self.swap_heads and self.blip is not None:
+                self.release("general")
             df = self.caption_radiology(enc, nn, variant).sort_values("score", ascending=False)
             if self.cfg.get("prefer_english"):  # English candidates first (each group still in score order)
                 eng = np.array([is_english(c) for c in df["cand"]])
@@ -402,6 +425,8 @@ class Captioner:
                                                     gen[:n_alternatives + 1])]
             res["display"] = res["candidates"][0]["display"]
         else:
+            if self.swap_heads and (self._decoders or self._text is not None):
+                self.release("radiology")
             proc, model = self.load_general()
             prompt = self.cfg["models"]["blip"]["prompt"]
             inp = proc(images=image.convert("RGB"), text=prompt, return_tensors="pt").to(self.device)
