@@ -30,6 +30,30 @@ def normalize(text: str) -> str:
     return " ".join(t for t in toks if t)
 
 
+# Function words that are common in the French, Spanish, Portuguese, German and Italian captions of ROCO but are
+# not English words (or are very rare in English captions). Text is assumed normalised (see normalize()).
+_NON_EN = set("""
+de le la les des du une et est avec dans sur pour par au aux ou qui montrant montre l d
+el los las del y con en una que se muestra muestran
+o os da do das dos com em um uma mostrando
+der die das und mit von im ist ein eine zeigt
+il lo gli di della delle dei che si
+""".split())
+_EN = set("""
+the of and with in on at to for from by is are was were an this that which showing shows demonstrating revealing
+arrow arrows image images after before left right
+""".split())
+
+
+def is_english(text: str) -> bool:
+    """Heuristic language check for a normalised caption: False only when non-English function words clearly
+    outnumber English ones (at least two). Short captions without function words count as English."""
+    toks = text.split()
+    non = sum(t in _NON_EN and not (t == "et" and nxt == "al") for t, nxt in zip(toks, toks[1:] + [""]))
+    en = sum(t in _EN for t in toks)
+    return not (non >= 2 and non > en)
+
+
 def amp_dtype():
     """Autocast dtype: bfloat16 on GPUs that support it natively (Ampere+), float16 otherwise.
 

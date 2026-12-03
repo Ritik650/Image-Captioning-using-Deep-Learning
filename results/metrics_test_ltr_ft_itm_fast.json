@@ -1,0 +1,105 @@
+{
+  "config": {
+    "description": "Fine-tuned CLIP system: pooled n-best lists of two decoders trained on fine-tuned CLIP + DINOv2 features + captions of the most similar training images under four retrieval embeddings (original CLIP, original CLIP+DINOv2 blend, fine-tuned CLIP, fine-tuned CLIP+DINOv2 blend), chosen by the learned reranker. Trained on the validation split only. Adds fine-tuned CLIP image-caption matching features (src/itm_feature.py).",
+    "cache": "runs/ltr_ft_itm",
+    "runs": [
+      "runs/cdft_ret4",
+      "runs/cdft_plain"
+    ],
+    "decodes": [
+      [
+        3,
+        1.0
+      ],
+      [
+        5,
+        1.0
+      ],
+      [
+        5,
+        0.5
+      ]
+    ],
+    "n_best": 5,
+    "no_repeat": 3,
+    "k": 100,
+    "n_ret_cands": 8,
+    "encoders": {
+      "clip": {
+        "dir": "data/features/clip-l14",
+        "emb": "emb",
+        "temps": [
+          0.005,
+          0.01,
+          0.02,
+          0.05
+        ]
+      },
+      "fused": {
+        "dir": "data/features/fusedB",
+        "emb": "emb",
+        "temps": [
+          0.005,
+          0.01,
+          0.02,
+          0.05
+        ]
+      },
+      "clipft": {
+        "dir": "data/features/clip-ft",
+        "emb": "emb",
+        "temps": [
+          0.005,
+          0.01,
+          0.02,
+          0.05
+        ]
+      },
+      "fusedft": {
+        "dir": "data/features/fusedFT",
+        "emb": "emb",
+        "temps": [
+          0.005,
+          0.01,
+          0.02,
+          0.05
+        ]
+      }
+    },
+    "target": {
+      "rouge": 2.0,
+      "bleu": 4.0
+    },
+    "lgb": {
+      "params": {
+        "objective": "regression",
+        "learning_rate": 0.03,
+        "num_leaves": 63,
+        "min_data_in_leaf": 200,
+        "feature_fraction": 0.8,
+        "bagging_fraction": 0.8,
+        "bagging_freq": 1,
+        "lambda_l2": 1.0,
+        "num_threads": 4,
+        "seed": 0
+      },
+      "rounds": 600
+    },
+    "keep_runs": [
+      0
+    ]
+  },
+  "metrics": {
+    "BLEU-1": 0.2438833855097501,
+    "BLEU-2": 0.1589371166888882,
+    "BLEU-3": 0.11170673283387673,
+    "BLEU-4": 0.08512109853591078,
+    "ROUGE-L": 0.23877184035232013,
+    "CIDEr": 0.5257744216073504,
+    "METEOR": 0.11274382148208789,
+    "METEOR_nltk": 0.21877364775313338,
+    "avg_len_hyp": 16.546599804305284,
+    "avg_len_ref": 20.51687866927593,
+    "frac_retrieved": 0.38466242661448136
+  }
+}
