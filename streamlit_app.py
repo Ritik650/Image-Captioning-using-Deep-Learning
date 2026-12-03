@@ -61,7 +61,10 @@ def load_captioner():
 
     bundle = bundle_dir()
     low_memory = os.environ.get("CAPTIONER_LOW_MEMORY", "0") == "1"
-    return Captioner(bundle, device=os.environ.get("CAPTIONER_DEVICE", "cpu"), low_memory=low_memory)
+    # keep only the radiology decoders or the general-photo captioner in memory at a time (Community Cloud's limit)
+    swap_heads = os.environ.get("CAPTIONER_SWAP_HEADS", "1") == "1"
+    return Captioner(bundle, device=os.environ.get("CAPTIONER_DEVICE", "cpu"), low_memory=low_memory,
+                     swap_heads=swap_heads)
 
 
 @st.cache_data(max_entries=64, show_spinner=False)
