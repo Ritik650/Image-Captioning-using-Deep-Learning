@@ -54,12 +54,16 @@ def _quantize(model):
     from torch.ao.nn.quantized.dynamic import Linear as QLinear
     from torch.ao.quantization import default_dynamic_qconfig
 
-    for mod in list(model.modules()):
-        for name, child in list(mod.named_children()):
-            if type(child) is torch.nn.Linear:
-                child.float()
-                child.qconfig = default_dynamic_qconfig
-                setattr(mod, name, QLinear.from_float(child))
+    # hold only the parent modules, so each original Linear (and its fp32 copy) is freed as soon as it is replaced;
+    # holding every module until the end peaked at several times the int8 model's size
+    parents = [m for m in model.modules() if any(type(c) is torch.nn.Linear for c in m.children())]
+    for mod in parents:
+        for name in [n for n, c in mod.named_children() if type(c) is torch.nn.Linear]:
+            child = getattr(mod, name)
+            child.float()
+            child.qconfig = default_dynamic_qconfig
+            setattr(mod, name, QLinear.from_float(child))
+            del child
     return model.float()
 
 
